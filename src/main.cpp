@@ -45,7 +45,7 @@ const MorseChar MORSE_TABLE[] = {
 const int TABLE_SIZE = sizeof(MORSE_TABLE) / sizeof(MORSE_TABLE[0]);
 
 // --- グローバル変数 ---
-int gameMode = 1;            // 1: 1文字モード, 2: 2文字モード
+int gameMode = 1;            // 1:1文字, 2:2文字, 3:1文字(隠し), 4:2文字(隠し)
 int targetIndices[2];        // 現在の問題のインデックス (最大2文字)
 String inputBuffer = "";     // ユーザーの入力バッファ
 unsigned long pressStartTime = 0;
@@ -86,8 +86,10 @@ void setup() {
     bool modeSelected = false;
     while (!modeSelected) {
         lcd.setCursor(0, 1);
-        if (gameMode == 1) lcd.print("1 Char  [Hold]  ");
-        else lcd.print("2 Chars [Hold]  ");
+        if (gameMode == 1)      lcd.print("1 Char  [Hold]  ");
+        else if (gameMode == 2) lcd.print("2 Chars [Hold]  ");
+        else if (gameMode == 3) lcd.print("1 Blind [Hold]  ");
+        else                    lcd.print("2 Blind [Hold]  ");
 
         if (digitalRead(PIN_BUTTON) == LOW) {
             delay(50); // デバウンス
@@ -97,7 +99,8 @@ void setup() {
             if (millis() - start > 500) { // 長押しで決定
                 modeSelected = true;
             } else { // 短押しで切り替え
-                gameMode = (gameMode == 1) ? 2 : 1;
+                gameMode++;
+                if (gameMode > 4) gameMode = 1;
                 playTone(true); delay(100); playTone(false);
             }
         }
@@ -152,7 +155,8 @@ void loop() {
 
 // 新しい問題を生成
 void nextQuestion() {
-    for (int i = 0; i < gameMode; i++) {
+    int count = (gameMode > 2) ? (gameMode - 2) : gameMode; // モード3,4は1,2文字扱い
+    for (int i = 0; i < count; i++) {
         targetIndices[i] = random(TABLE_SIZE);
     }
     inputBuffer = "";
@@ -169,11 +173,20 @@ void updateDisplay() {
     lcd.clear();
     // 1行目: 問題の文字と正解コード (2文字対応)
     lcd.setCursor(0, 0);
-    for (int i = 0; i < gameMode; i++) {
-        lcd.print(MORSE_TABLE[targetIndices[i]].character);
-        lcd.print(" ");
-        lcd.print(MORSE_TABLE[targetIndices[i]].code);
-        if (i < gameMode - 1) {
+    
+    int count = (gameMode > 2) ? (gameMode - 2) : gameMode;
+    bool isBlind = (gameMode > 2);
+
+    for (int i = 0; i < count; i++) {
+        if (isBlind) {
+            lcd.print("?");
+        } else {
+            lcd.print(MORSE_TABLE[targetIndices[i]].character);
+            lcd.print(" ");
+            lcd.print(MORSE_TABLE[targetIndices[i]].code);
+        }
+        
+        if (i < count - 1) {
             lcd.print(" ");
         }
     }
@@ -186,7 +199,8 @@ void updateDisplay() {
 // 正誤判定
 void checkAnswer() {
     String correctCode = "";
-    for (int i = 0; i < gameMode; i++) {
+    int count = (gameMode > 2) ? (gameMode - 2) : gameMode;
+    for (int i = 0; i < count; i++) {
         correctCode += String(MORSE_TABLE[targetIndices[i]].code);
     }
     
@@ -195,6 +209,17 @@ void checkAnswer() {
     lcd.setCursor(0, 1);
 
     if (inputBuffer == correctCode) {
+        // ブラインドモードの場合、正解したら答えを表示してあげる
+        if (gameMode > 2) {
+            lcd.setCursor(0, 0);
+            for (int i = 0; i < count; i++) {
+                lcd.print(MORSE_TABLE[targetIndices[i]].character);
+                lcd.print(" ");
+                lcd.print(MORSE_TABLE[targetIndices[i]].code);
+                if (i < count - 1) lcd.print(" ");
+            }
+        }
+
         // 正解
         // 正解音 (ピロリ)
         playTone(true); delay(100); playTone(false); delay(50);
@@ -240,9 +265,10 @@ void playMorseSequence(const char* code) {
 
 // 現在の問題を再生（文字間隔対応）
 void playProblem() {
-    for (int i = 0; i < gameMode; i++) {
+    int count = (gameMode > 2) ? (gameMode - 2) : gameMode;
+    for (int i = 0; i < count; i++) {
         playMorseSequence(MORSE_TABLE[targetIndices[i]].code);
         // 文字間の間隔（次の文字がある場合）
-        if (i < gameMode - 1) delay(DOT_TIME * 3);
+        if (i < count - 1) delay(DOT_TIME * 3);
     }
 }
